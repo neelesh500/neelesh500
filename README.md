@@ -74,7 +74,11 @@
 
 <br/><br/>
 
-<img src="https://github-readme-activity-graph.vercel.app/graph?username=neelesh500&bg_color=0d1117&color=00e5ff&line=e23636&point=ffffff&area=true&border_color=e23636&custom_title=EARTH-616%20CONTRIBUTION%20ACTIVITY" width="98%" alt="Activity Graph" />
+<img height="175" src="https://streak-stats.demolab.com?user=neelesh500&background=0d1117&border=e23636&stroke=00e5ff&ring=e23636&fire=00e5ff&currStreakNum=e6edf3&sideNums=e6edf3&currStreakLabel=e23636&sideLabels=00e5ff&dates=e6edf3" alt="GitHub Streak" />
+
+<br/><br/>
+
+<img src="https://github-profile-summary-cards.vercel.app/api/cards/profile-details?username=neelesh500&theme=github_dark" width="98%" alt="Activity Graph" />
 
 </div>
 
