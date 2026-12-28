@@ -1,0 +1,153 @@
+name: Update GitHub Stats SVGs
+
+on:
+  schedule:
+    - cron: "45 18 * * *" # 00:15 IST (Asia/Kolkata) daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-stats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate live streak and contribution SVGs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USERNAME: neelesh500
+        run: |
+          python - <<'EOF'
+          import datetime
+          import json
+          import os
+          import urllib.request
+          from zoneinfo import ZoneInfo
+
+          username = os.environ["GH_USERNAME"]
+          token = os.environ["GH_TOKEN"]
+          tz = ZoneInfo("Asia/Kolkata")
+          now_ist = datetime.datetime.now(tz)
+
+          query = """
+          query($login: String!, $from: DateTime!, $to: DateTime!) {
+            user(login: $login) {
+              repositories(privacy: PUBLIC) {
+                totalCount
+              }
+              contributionsCollection(from: $from, to: $to) {
+                contributionCalendar {
+                  totalContributions
+                  weeks {
+                    contributionDays {
+                      date
+                      contributionCount
+                    }
+                  }
+                }
+              }
+            }
+          }
+          """
+
+          to_dt = now_ist.isoformat()
+          from_dt = (now_ist - datetime.timedelta(days=365)).isoformat()
+
+          payload = json.dumps({
+              "query": query,
+              "variables": {"login": username, "from": from_dt, "to": to_dt},
+          }).encode("utf-8")
+
+          req = urllib.request.Request(
+              "https://api.github.com/graphql",
+              data=payload,
+              headers={
+                  "Authorization": f"bearer {token}",
+                  "Content-Type": "application/json",
+                  "User-Agent": "neelesh500-stats-bot",
+              },
+          )
+
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              data = json.loads(resp.read().decode("utf-8"))
+
+          user = data["data"]["user"]
+          public_repos = user["repositories"]["totalCount"]
+          cal = user["contributionsCollection"]["contributionCalendar"]
+          total_contrib = cal["totalContributions"]
+
+          days = []
+          for week in cal["weeks"]:
+              for d in week["contributionDays"]:
+                  days.append((d["date"], d["contributionCount"]))
+          days.sort(key=lambda x: x[0])
+
+          # Longest streak
+          longest = 0
+          run_len = 0
+          for _, cnt in days:
+              if cnt > 0:
+                  run_len += 1
+                  longest = max(longest, run_len)
+              else:
+                  run_len = 0
+
+          # Current streak (ending today or yesterday in IST)
+          day_map = dict(days)
+          today_str = now_ist.strftime("%Y-%m-%d")
+          yest_str = (now_ist - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+          anchor = None
+          if day_map.get(today_str, 0) > 0:
+              anchor = now_ist.date()
+          elif day_map.get(yest_str, 0) > 0:
+              anchor = (now_ist - datetime.timedelta(days=1)).date()
+
+          current = 0
+          if anchor is not None:
+              cur_date = anchor
+              while day_map.get(cur_date.strftime("%Y-%m-%d"), 0) > 0:
+                  current += 1
+                  cur_date -= datetime.timedelta(days=1)
+
+          os.makedirs("assets", exist_ok=True)
+
+          streak_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="495" height="175" viewBox="0 0 495 175">
+            <rect x="1" y="1" width="493" height="173" rx="10" fill="#0d1117" stroke="#e23636" stroke-width="2"/>
+            <line x1="165" y1="22" x2="165" y2="153" stroke="#00e5ff" stroke-opacity="0.35"/>
+            <line x1="330" y1="22" x2="330" y2="153" stroke="#00e5ff" stroke-opacity="0.35"/>
+
+            <text x="82" y="54" text-anchor="middle" fill="#e6edf3" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700">{total_contrib}</text>
+            <text x="82" y="84" text-anchor="middle" fill="#00e5ff" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Total Contributions</text>
+            <text x="82" y="106" text-anchor="middle" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="11">Last 365 Days (IST)</text>
+
+            <circle cx="247" cy="54" r="24" fill="none" stroke="#e23636" stroke-width="3"/>
+            <text x="247" y="62" text-anchor="middle" fill="#e6edf3" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">{current}</text>
+            <text x="247" y="104" text-anchor="middle" fill="#e23636" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Current Streak</text>
+            <text x="247" y="124" text-anchor="middle" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="11">{today_str}</text>
+
+            <text x="412" y="54" text-anchor="middle" fill="#e6edf3" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700">{longest}</text>
+            <text x="412" y="84" text-anchor="middle" fill="#00e5ff" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Longest Streak</text>
+            <text x="412" y="106" text-anchor="middle" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="11">Public Repos: {public_repos}</text>
+          </svg>
+          """
+
+          with open("assets/streak-live.svg", "w", encoding="utf-8") as f:
+              f.write(streak_svg.strip())
+          EOF
+
+      - name: Commit updated SVG
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/streak-live.svg
+          git diff --staged --quiet || git commit -m "chore: update live GitHub streak SVG"
+          git push
